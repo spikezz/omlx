@@ -872,9 +872,14 @@ class TestSlotRelease:
             c.ensure(mx.arange(E))
             assert c.warm
             _assert_slot_state(c, glus[c.layer])
+        assert fit(None) == [24, 24], "the decode's end shrinks back to full_capacity"
+        for c in caches:
+            _assert_slot_state(c, glus[c.layer])
+        assert fit(None) == [24, 24]
         assert fit(-(10**12)) == [8, 8]
-        assert len(reclaims) == 5 * 2
+        assert len(reclaims) == 6 * 2
         assert fit(0) == [8, 8]
+        assert fit(None) == [8, 8], "a cache under full_capacity is left as it is"
 
     def test_random_release_restore_matches_resident(self, tmp_path):
         """Releases and restores interleaved with decode and prefill calls keep

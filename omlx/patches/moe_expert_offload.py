@@ -1922,7 +1922,7 @@ def restore_moe_offload_slots(caches, reclaim=None, budget=None) -> None:
             reclaim()
 
 
-def fit_moe_offload_slots(caches, budget: int, reclaim=None) -> None:
+def fit_moe_offload_slots(caches, budget: int | None, reclaim=None) -> None:
     """Resize every cache by the same slot count toward ``budget`` bytes of room.
 
     For the decode steps of a model whose slots fill the memory left beside
@@ -1934,9 +1934,23 @@ def fit_moe_offload_slots(caches, budget: int, reclaim=None) -> None:
     layer's new slots, which coexist with its old ones during the copy. Each
     cache stays within its floor and its expert count. ``reclaim`` runs after
     each cache that changed, so its old slots go back before the next copy.
+
+    ``budget`` None ends the decode: every cache grown past its full capacity
+    shrinks back to it, the size the admission estimate and the prefill guard
+    plan the next request with. A grown cache would leave the next request
+    only the room between the soft and the hard watermark for what it
+    allocates before the prefill guard first measures, such as a prefix
+    cache restored from SSD and the first chunk (aborted 2026-12-11: an
+    8192-token restore and a 364-token suffix crossed the hard watermark
+    within 3 s).
     """
     caches = [c for c in caches if hasattr(c, "last_routes")]
     if not caches:
+        return
+    if budget is None:
+        for c in caches:
+            if c.release_slots(c.full_capacity) and reclaim is not None:
+                reclaim()
         return
     per_slot = sum(c.expert_bytes for c in caches)
     if budget < 0:

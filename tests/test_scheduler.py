@@ -2412,6 +2412,25 @@ class TestSchedulerStatistics:
             reclaim()
         clear.assert_called_once_with(scheduler._stream)
 
+    def test_fill_slots_shrink_back_when_the_last_running_request_finishes(
+        self, mock_model, mock_tokenizer
+    ):
+        """Grown fill slots go back to full capacity once the engine is idle,
+        so the next request starts from the memory its admission planned."""
+        scheduler = Scheduler(model=mock_model, tokenizer=mock_tokenizer)
+        scheduler.moe_offload_fill = MagicMock()
+        scheduler.running = {"a": MagicMock(), "b": MagicMock()}
+        scheduler._cleanup_finished({"a"})
+        scheduler.moe_offload_fill.assert_not_called()
+        scheduler.running = {"b": MagicMock()}
+        scheduler._cleanup_finished({"b"})
+        scheduler.moe_offload_fill.assert_called_once()
+        budget, reclaim = scheduler.moe_offload_fill.call_args.args
+        assert budget is None
+        with patch.object(scheduler_module, "_sync_and_clear_cache") as clear:
+            reclaim()
+        clear.assert_called_once_with(scheduler._stream)
+
     def test_a_failed_offload_release_still_marks_slots_for_restore(
         self, mock_model, mock_tokenizer
     ):

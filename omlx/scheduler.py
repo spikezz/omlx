@@ -15217,6 +15217,9 @@ class Scheduler:
         if finished_ids:
             with self._phase_timer("cleanup_finished_sync"):
                 _safe_sync_stream(self._stream)
+            # Before the cache store below allocates its boundary snapshot.
+            if self.moe_offload_fill is not None and finished_ids >= self.running.keys():
+                self.moe_offload_fill(None, lambda: Scheduler._clear_cache(self))
 
         # SpecPrefill: restore original RoPE if active request finished
         for rid in finished_ids:
